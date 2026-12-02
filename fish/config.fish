@@ -114,11 +114,3 @@ end
 
 # Machine-local settings, kept out of dotfiles
 test -f ~/.config/fish/local.fish; and source ~/.config/fish/local.fish
-
-
-# Added by Antigravity CLI installer
-set -gx PATH "/Users/oskar/.local/bin" $PATH
-
-
-# Added by Antigravity CLI installer
-set -gx PATH "/home/osk/.local/bin" $PATH
