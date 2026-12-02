@@ -13,4 +13,6 @@ I develop primarily on OSX, Fedora and Windows + WSL. I use the fish shell, neov
 
 `pi/settings.json` is symlinked to `~/.pi/agent/settings.json`. Everything else in `~/.pi/agent` stays machine-local and is never committed: `auth.json`, `models.json` (local LM Studio and Ollama hosts differ), sessions, skills, agents, extensions.
 
+The shared agent prompt, `prompts/global-agents.md` in the notes vault, is symlinked as `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.pi/agent/AGENTS.md`. `install.sh` finds the vault beside Dropbox's `Apps`, or at `~/sites/notes`.
+
 See [Fedora](fedora.md), [macOS](osx.md), and [Windows](windows.md) setup notes.

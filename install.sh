@@ -122,6 +122,20 @@ LINKS=(
     "pi/settings.json:$HOME/.pi/agent/settings.json"
 )
 
+# The shared agent prompt lives in the notes vault, which sits beside Dropbox's Apps, or at ~/sites/notes on hetzner.
+for vault in "$DOTFILES/../../Notes" "$HOME/sites/notes"; do
+    if [[ -f "$vault/prompts/global-agents.md" ]]; then
+        prompt="$(cd "$vault" && pwd -P)/prompts/global-agents.md"
+        LINKS+=(
+            "$prompt:$HOME/.claude/CLAUDE.md"
+            "$prompt:$HOME/.codex/AGENTS.md"
+            "$prompt:$HOME/.pi/agent/AGENTS.md"
+        )
+        break
+    fi
+done
+[[ -n "${prompt:-}" ]] || echo "skip: global-agents.md (no notes vault found)"
+
 WINDOWS_COPIES=()
 
 # Add Windows configs only when WSL can resolve the Windows user profile.
@@ -157,6 +171,7 @@ link_config() {
     local relative_source="$1"
     local destination="$2"
     local source="$DOTFILES/$relative_source"
+    [[ "$relative_source" == /* ]] && source="$relative_source"
     local temporary="${destination}.dotfiles.$$"
     local backup=""
     local old_target=""
