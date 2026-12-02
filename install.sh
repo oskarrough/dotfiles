@@ -4,7 +4,8 @@
 set -e
 
 # Dropbox sits at a different path per machine: never hardcode DOTFILES (resolve it here) and re-run to repoint symlinks.
-DOTFILES="$(cd "$(dirname "$0")" && pwd)"
+# pwd -P: link the physical path, so links into the Windows profile resolve from Windows too.
+DOTFILES="$(cd "$(dirname "$0")" && pwd -P)"
 
 # Keep output scannable: render $HOME as ~. (case form: bash 5.3's ${1/#pat/rep} is broken)
 short() { case "$1" in "$HOME"|"$HOME"/*) printf '~%s' "${1#"$HOME"}";; *) printf '%s' "$1";; esac; }
@@ -26,11 +27,84 @@ render_diff() {
         -e "s/^-[^-].*/${RED}&${RESET}/"
 }
 
+IS_WSL=; [[ -n "${WSL_DISTRO_NAME:-}" ]] && IS_WSL=1
+IS_FEDORA=; grep -qx 'ID=fedora' /etc/os-release 2>/dev/null && IS_FEDORA=1
+
+step() { printf '\n%s\n' "${BOLD}== $1${RESET}"; }
+
+# Fedora on WSL: install packages and tools first, so one run sets up a fresh distro. Safe to re-run.
+bootstrap_fedora_wsl() {
+    # Dotfiles live at <Dropbox>/Apps/dotfiles; derive the Windows Dropbox path from that.
+    local dropbox
+    dropbox="$(cd "$DOTFILES/../.." && pwd -P)"
+
+    step "packages"
+    # gawk: the mise installer needs it.
+    sudo dnf install -y fish neovim git gawk jq ripgrep fd-find fzf zoxide bat git-delta unzip
+
+    step "mise: node, jj"
+    [[ -x "$HOME/.local/bin/mise" ]] || curl -fsSL https://mise.run | sh
+    "$HOME/.local/bin/mise" use -g node@lts jj@latest
+
+    step "Dropbox"
+    # config.fish falls back to ~/Dropbox when there is no Linux Dropbox client.
+    if [[ -e "$HOME/Dropbox" || -L "$HOME/Dropbox" ]]; then
+        echo "ok: ~/Dropbox"
+    else
+        ln -s "$dropbox" "$HOME/Dropbox"
+        echo "link: ~/Dropbox -> $dropbox"
+    fi
+
+    step "git"
+    # Windows-mounted files have another owner, so git refuses them without this.
+    # Machine-local XDG git config, so the shared ~/.gitconfig stays portable.
+    if git config --file "$HOME/.config/git/config" --get-all safe.directory 2>/dev/null | grep -qxF "$dropbox/*"; then
+        echo "ok: safe.directory"
+    else
+        mkdir -p "$HOME/.config/git"
+        git config --file "$HOME/.config/git/config" --add safe.directory "$dropbox/*"
+        echo "safe.directory: $dropbox/*"
+    fi
+
+    step "ssh-agent"
+    # systemd user agent + AddKeysToAgent: passphrase asked once on first ssh use, never at shell start.
+    systemctl --user enable --now ssh-agent.socket
+    mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+    if grep -qi '^ *AddKeysToAgent' "$HOME/.ssh/config" 2>/dev/null; then
+        echo "ok: AddKeysToAgent"
+    else
+        printf '\nHost *\n    AddKeysToAgent yes\n' >> "$HOME/.ssh/config"
+        chmod 600 "$HOME/.ssh/config"
+        echo "ssh config: AddKeysToAgent yes"
+    fi
+
+    step "login shell"
+    if [[ "$(getent passwd "$USER" | cut -d: -f7)" == /usr/bin/fish ]]; then
+        echo "ok: fish"
+    else
+        sudo usermod -s /usr/bin/fish "$USER"
+        echo "login shell: fish (open a new terminal)"
+    fi
+
+    step "link configs"
+}
+
+# Desktop-only configs, skipped on WSL.
+is_desktop_only() {
+    case "$1" in aerospace/*|hypr/*|waybar/*|kitty/*) return 0;; *) return 1;; esac
+}
+
+if [[ -n "$IS_WSL" && -n "$IS_FEDORA" ]]; then
+    bootstrap_fedora_wsl
+fi
+
 # Source paths are relative to $DOTFILES; targets are absolute.
 LINKS=(
     "aerospace/aerospace.toml:$HOME/.config/aerospace/aerospace.toml"
     "fish/config.fish:$HOME/.config/fish/config.fish"
     "fish/functions/bb.fish:$HOME/.config/fish/functions/bb.fish"
+    "fish/conf.d/fish_mode_prompt.fish:$HOME/.config/fish/conf.d/fish_mode_prompt.fish"
+    "fish/fish_plugins:$HOME/.config/fish/fish_plugins"
     "git/.gitconfig:$HOME/.gitconfig"
     "herdr/config.toml:$HOME/.config/herdr/config.toml"
     "hypr/hyprland.lua:$HOME/.config/hypr/hyprland.lua"
@@ -48,12 +122,15 @@ LINKS=(
     "pi/settings.json:$HOME/.pi/agent/settings.json"
 )
 
+WINDOWS_COPIES=()
+
 # Add Windows configs only when WSL can resolve the Windows user profile.
 if [[ -n "${WSL_DISTRO_NAME:-}" ]] && command -v powershell.exe >/dev/null 2>&1 && command -v wslpath >/dev/null 2>&1; then
     if windows_profile_win="$(powershell.exe -NoProfile -Command '[Environment]::GetFolderPath("UserProfile")' 2>/dev/null)"; then
         windows_profile_win="${windows_profile_win//$'\r'/}"
         windows_profile="$(wslpath "$windows_profile_win")"
-        LINKS+=(
+        # Copied, not linked: Windows cannot read symlinks made from WSL. Re-run after editing them.
+        WINDOWS_COPIES=(
             "komorebi/komorebi.json:$windows_profile/.config/komorebi/komorebi.json"
             "komorebi/komorebi.bar.json:$windows_profile/.config/komorebi/komorebi.bar.json"
             "whkdrc:$windows_profile/.config/whkdrc"
@@ -138,8 +215,57 @@ link_config() {
 }
 
 for link in "${LINKS[@]}"; do
+    if [[ -n "$IS_WSL" ]] && is_desktop_only "${link%%:*}"; then
+        echo "skip: ${link%%:*} (desktop only)"
+        continue
+    fi
     link_config "${link%%:*}" "${link#*:}"
 done
+
+# Copy a file into the Windows profile; confirm first if the live copy has local changes.
+copy_config() {
+    local relative_source="$1"
+    local destination="$2"
+    local source="$DOTFILES/$relative_source"
+
+    if [[ ! -e "$source" ]]; then
+        echo "skip: $relative_source (not found)"
+        return
+    fi
+    mkdir -p "$(dirname "$destination")"
+
+    # Earlier runs left WSL symlinks here, which Windows cannot read: replace them.
+    [[ -L "$destination" ]] && rm "$destination"
+
+    if [[ -f "$destination" ]]; then
+        if cmp -s "$source" "$destination"; then
+            echo "ok: $relative_source (copy up to date)"
+            return
+        fi
+        printf '\n%s\n' "${BOLD}── $relative_source differs from $(short "$destination")${RESET}"
+        render_diff "$source" "$destination"
+        printf '\n  overwrite %s? [y/N] ' "$(short "$destination")"
+        read -r reply || reply=""
+        printf '\n'
+        if [[ ! "$reply" =~ ^[Yy]$ ]]; then
+            echo "skip: $relative_source (kept existing file)"
+            return
+        fi
+    fi
+
+    cp "$source" "$destination"
+    echo "copy: $relative_source -> $(short "$destination")"
+}
+
+for copy in "${WINDOWS_COPIES[@]}"; do
+    copy_config "${copy%%:*}" "${copy#*:}"
+done
+
+# Install fish plugins from the linked fish_plugins (fisher + hydro).
+if [[ -n "$IS_WSL" && -n "$IS_FEDORA" ]]; then
+    step "fish plugins"
+    fish -c 'type -q fisher; or curl -fsSL https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source; fisher update'
+fi
 
 # Restore GNOME keybindings when dconf is available.
 if command -v dconf &> /dev/null; then

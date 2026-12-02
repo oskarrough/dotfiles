@@ -18,3 +18,15 @@ If in hyprland, setup grimblast for screenshots saving to ~/Dropbox/Screenshots.
 Install bluetui for bluetooth.
 Use `nmtui` or `nmcli radio wifi` for wifi.
 
+
+## Fedora on WSL
+
+Run `/mnt/<drive>/Dropbox/Apps/dotfiles/install.sh` (Dropbox from the Windows client). On Fedora WSL it first:
+
+- installs packages (fish, neovim, fd, fzf, zoxide, bat, delta, ripgrep, jq, …)
+- installs mise with node LTS and jj
+- links `~/Dropbox` to the Windows Dropbox, adds a git `safe.directory` for it
+- enables the systemd `ssh-agent` + `AddKeysToAgent` (passphrase once per boot, on first ssh use)
+- sets fish as login shell, installs fisher plugins
+
+Desktop-only configs (hypr, waybar, kitty, aerospace) are skipped. Windows configs (komorebi, whkdrc) are copied, not linked, since Windows can't read WSL symlinks: re-run after editing them.

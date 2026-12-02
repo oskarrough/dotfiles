@@ -1,8 +1,11 @@
-# Reuse an SSH agent with loaded keys; let keychain recover if needed.
-if not command ssh-add -l >/dev/null 2>&1
-    if command -q keychain
-        keychain --eval --quiet --immediate id_ed25519 | source
-    end
+# The following lines were added by Docker Desktop to add commands to your PATH.
+export PATH="$PATH:/Users/oskar/.docker/bin"
+# End of Docker Desktop section.
+
+# Use systemd's user ssh-agent when nothing else (macOS, GNOME) provides one.
+# With AddKeysToAgent in ~/.ssh/config the passphrase is asked once, on first use.
+if not set -q SSH_AUTH_SOCK; and set -q XDG_RUNTIME_DIR; and test -S $XDG_RUNTIME_DIR/ssh-agent.socket
+    set -gx SSH_AUTH_SOCK $XDG_RUNTIME_DIR/ssh-agent.socket
 end
 
 set -gx EDITOR nvim
@@ -111,3 +114,11 @@ end
 
 # Machine-local settings, kept out of dotfiles
 test -f ~/.config/fish/local.fish; and source ~/.config/fish/local.fish
+
+
+# Added by Antigravity CLI installer
+set -gx PATH "/Users/oskar/.local/bin" $PATH
+
+
+# Added by Antigravity CLI installer
+set -gx PATH "/home/osk/.local/bin" $PATH

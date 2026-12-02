@@ -7,33 +7,42 @@
   ],
   "packages": [
     "npm:@ff-labs/pi-fff",
-    "https://github.com/earendil-works/pi-claude-code",
-    "npm:pi-compact-tools"
+    "npm:pi-compact-tools",
+    "https://github.com/oskarrough/pi-claude-code",
+    "npm:@estebanforge/pi-antigravity-bridge"
   ],
   "theme": "dark",
-  "showCacheMissNotices": true,
   "enableInstallTelemetry": false,
   "tuiMode": "fullscreen",
-  "hideThinkingBlock": true,
+  "hideThinkingBlock": false,
   "collapseChangelog": true,
   "quietStartup": true,
   "enabledModels": [
+    "antigravity/gemini-4-neon",
+    "claude-code/claude-fable-5-2",
+    "claude-code/claude-haiku-5-5",
     "claude-code/claude-opus-5-5",
     "claude-code/claude-sonnet-5-5",
-    "claude-code/claude-haiku-5-5",
-    "openai-codex/gpt-6-astra",
+    "openai-codex/gpt-6-luna",
     "openai-codex/gpt-6.1-sol",
     "openai-codex/gpt-6.1-terra",
-    "openai-codex/gpt-6-luna",
+    "openai-codex/gpt-6.2-astra",
+    "openai-codex/gpt-6.2-sol",
     "openrouter/deepseek/deepseek-v4.1-flash-1017",
-    "openrouter/z-ai/glm-5.3-flash",
-    "claude-code/claude-fable-5-2"
+    "openrouter/z-ai/glm-5.3-flash"
   ],
-  "lastChangelogVersion": "1.5.2",
+  "lastChangelogVersion": "1.7.0",
   "extensionChangelogVersions": {
-    "{\"source\":\"npm:pi-compact-tools\",\"scope\":\"user\"}": "0.18.0"
+    "{\"source\":\"npm:pi-compact-tools\",\"scope\":\"user\"}": "0.18.0",
+    "{\"source\":\"npm:@estebanforge/pi-antigravity-bridge\",\"scope\":\"user\"}": "1.17.2"
   },
   "compaction": {
     "enabled": true
+  },
+  "notices": {
+    "cacheMisses": true,
+    "cacheWarming": true,
+    "compactionCosts": true,
+    "reasoningDrops": true
   }
 }
